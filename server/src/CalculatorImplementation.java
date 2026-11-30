@@ -8,8 +8,8 @@ public class CalculatorImplementation
         extends UnicastRemoteObject
         implements CalculatorInterface {
 
-    public CalculatorImplementation() throws RemoteException {
-        super(1100);
+    public CalculatorImplementation(int servicePort) throws RemoteException {
+        super(servicePort);
     }
 
     @Override

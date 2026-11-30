@@ -1,3 +1,8 @@
+param(
+    [string]$ServerIP = "localhost",
+    [int]$RegistryPort = 1099
+)
+
 $ProjectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 $BuildScript = Join-Path $PSScriptRoot "build-client.ps1"
@@ -18,4 +23,4 @@ Write-Host "Launching RMI Client..." -ForegroundColor Green
 
 $ClassPath = "$ClientOutputDir;$CommonOutputDir"
 
-& java -cp $ClassPath client.src.Client
+& java -cp $ClassPath client.src.Client $ServerIP $RegistryPort
