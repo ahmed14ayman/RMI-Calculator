@@ -114,4 +114,135 @@ This project was developed as a practical application of Distributed Systems con
 
 ## Academic Context
 
-Developed as a practical project for the **Distributed Systems** course.
+Developed as a practical project for the **Distrib
+uted Systems** course.
+
+
+# RMI Calculator - SERVER ONE-PASTE setup (Windows PowerShell 5.1+)
+# Open this file in Notepad, press Ctrl+A then Ctrl+C, paste EVERYTHING into PowerShell, and press Enter.
+# Do not type a separate command to run this file. The pasted contents start the setup automatically.
+$ErrorActionPreference = "Stop"
+
+function Refresh-Path {
+    $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $user = [Environment]::GetEnvironmentVariable("Path", "User")
+    $env:Path = "$machine;$user"
+}
+
+function Install-IfMissing {
+    param([string]$CommandName, [string]$WingetId)
+
+    if (Get-Command $CommandName -ErrorAction SilentlyContinue) { return $true }
+
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host "winget is not available. Install/update App Installer, then rerun this script." -ForegroundColor Red
+        return $false
+    }
+
+    Write-Host "Installing $WingetId ..." -ForegroundColor Yellow
+    & winget install --id $WingetId -e --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Installation failed for $WingetId (exit code $LASTEXITCODE)." -ForegroundColor Red
+        return $false
+    }
+
+    Refresh-Path
+    if (-not (Get-Command $CommandName -ErrorAction SilentlyContinue)) {
+        Write-Host "$CommandName was installed but is not available in this PowerShell session. Close PowerShell, open a new window, and rerun this file." -ForegroundColor Red
+        return $false
+    }
+    return $true
+}
+
+function Update-ProjectBranch {
+    param([string]$RepoUrl, [string]$Branch, [string]$Dir)
+
+    if (-not (Test-Path (Join-Path $Dir ".git"))) {
+        if (Test-Path $Dir) {
+            $backup = "$Dir-backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+            Write-Host "Existing non-Git folder found. Moving it safely to $backup" -ForegroundColor Yellow
+            Move-Item -LiteralPath $Dir -Destination $backup
+        }
+        Write-Host "Cloning branch '$Branch' ..." -ForegroundColor Yellow
+        & git clone --branch $Branch --single-branch $RepoUrl $Dir
+        if ($LASTEXITCODE -ne 0) { throw "Git clone failed." }
+    }
+    else {
+        $origin = (& git -C $Dir remote get-url origin 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $origin.Trim() -ne $RepoUrl) {
+            throw "The existing folder is a Git repository, but its origin is not the expected repository: $RepoUrl"
+        }
+
+        Write-Host "Fetching latest branches ..." -ForegroundColor Yellow
+        & git -C $Dir fetch origin
+        if ($LASTEXITCODE -ne 0) { throw "Git fetch failed." }
+
+        $status = & git -C $Dir status --porcelain
+        if ($status) {
+            Write-Host "Saving local changes safely before switching branches ..." -ForegroundColor Yellow
+            & git -C $Dir stash push --include-untracked -m "Automatic backup before RMI setup"
+            if ($LASTEXITCODE -ne 0) { throw "Could not stash local changes. No files were intentionally deleted; resolve Git status and rerun." }
+        }
+
+        $localBranch = & git -C $Dir branch --list $Branch
+        if ($localBranch) {
+            & git -C $Dir switch $Branch
+        }
+        else {
+            & git -C $Dir switch -c $Branch --track "origin/$Branch"
+        }
+        if ($LASTEXITCODE -ne 0) { throw "Could not switch to branch '$Branch'." }
+
+        & git -C $Dir pull --ff-only origin $Branch
+        if ($LASTEXITCODE -ne 0) { throw "Could not update branch '$Branch' (pull --ff-only)." }
+    }
+}
+
+try {
+    $RepoUrl = "https://github.com/ahmed14ayman/RMI-Calculator.git"
+    $Branch = "remote_host_v"
+    $Dir = Join-Path $HOME "RMI-Calculator"
+    $FirewallName = "RMI Calculator"
+
+    Write-Host "=== RMI Calculator: SERVER setup ===" -ForegroundColor Cyan
+
+    if (-not (Install-IfMissing -CommandName "javac" -WingetId "Microsoft.OpenJDK.21")) { return }
+    if (-not (Install-IfMissing -CommandName "git" -WingetId "Git.Git")) { return }
+
+    Update-ProjectBranch -RepoUrl $RepoUrl -Branch $Branch -Dir $Dir
+
+    $runner = Join-Path $Dir "server\scripts\run-server.ps1"
+    if (-not (Test-Path -LiteralPath $runner)) {
+        Write-Host "Expected server runner was not found: $runner" -ForegroundColor Red
+        Write-Host "Current branch: $(& git -C $Dir branch --show-current)" -ForegroundColor Yellow
+        Write-Host "Files at repository root:" -ForegroundColor Yellow
+        Get-ChildItem -LiteralPath $Dir -Force | Select-Object Name, Mode
+        throw "The remote_host_v branch does not have the folder layout expected by this setup script. No server was started."
+    }
+
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (Get-Command Get-NetFirewallRule -ErrorAction SilentlyContinue) {
+        $existingRule = Get-NetFirewallRule -DisplayName $FirewallName -ErrorAction SilentlyContinue
+        if ($existingRule) {
+            Write-Host "Firewall rule already exists." -ForegroundColor Green
+        }
+        elseif ($isAdmin) {
+            New-NetFirewallRule -DisplayName $FirewallName -Direction Inbound -Protocol TCP -LocalPort 1099,1100 -Action Allow | Out-Null
+            Write-Host "Firewall rule created for TCP ports 1099 and 1100." -ForegroundColor Green
+        }
+        else {
+            Write-Host "WARNING: Not running as Administrator; could not create the firewall rule. The client may not connect until ports 1099 and 1100 are allowed." -ForegroundColor Yellow
+        }
+    }
+
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue
+    Set-Location -LiteralPath $Dir
+    Write-Host "Starting RMI server ..." -ForegroundColor Green
+    & $runner -ServerIP auto
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Server runner exited with code $LASTEXITCODE." }
+}
+catch {
+    Write-Host "SETUP FAILED: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Fix the reported issue and rerun this script." -ForegroundColor Yellow
+}
+
