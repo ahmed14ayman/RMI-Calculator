@@ -1,0 +1,61 @@
+# RMI Calculator - SERVER one-paste setup
+# Copy ALL of this file, paste it into PowerShell and press Enter.
+# Tip: run PowerShell as Administrator the first time so the firewall rule can be created.
+
+function Install-IfMissing($cmd, $wingetId) {
+    if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+        Write-Host "'$cmd' not found. Installing $wingetId ..." -ForegroundColor Yellow
+        winget install --id $wingetId -e --accept-package-agreements --accept-source-agreements
+        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+        if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+            Write-Host "Installed, but '$cmd' is not visible yet. Close this window, open a NEW PowerShell and paste again." -ForegroundColor Red
+            return $false
+        }
+    }
+    return $true
+}
+
+function Start-RmiServerSetup {
+    $RepoUrl = "https://github.com/ahmed14ayman/RMI-Calculator"
+    $Branch = "remote_host_v"
+    $Dir = Join-Path $HOME "RMI-Calculator"
+    $FirewallName = "RMI Calculator"
+
+    Write-Host "=== RMI Calculator: Server setup ===" -ForegroundColor Cyan
+
+    # 1. Java and Git
+    if (-not (Install-IfMissing "javac" "Microsoft.OpenJDK.21")) { return }
+    if (-not (Install-IfMissing "git" "Git.Git")) { return }
+
+    # 2. Get the code (clone the first time, pull afterwards)
+    if (Test-Path (Join-Path $Dir ".git")) {
+        Write-Host "Updating existing copy in $Dir ..." -ForegroundColor Yellow
+        git -C $Dir pull
+    } else {
+        Write-Host "Downloading the project to $Dir ..." -ForegroundColor Yellow
+        git clone -b $Branch --single-branch $RepoUrl $Dir
+    }
+    if (-not (Test-Path (Join-Path $Dir "server\scripts\run-server.ps1"))) {
+        Write-Host "Download failed: run-server.ps1 not found in $Dir" -ForegroundColor Red
+        return
+    }
+
+    # 3. Firewall rule (needs Administrator, only once)
+    $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (Get-NetFirewallRule -DisplayName $FirewallName -ErrorAction SilentlyContinue) {
+        Write-Host "Firewall rule already exists." -ForegroundColor Green
+    } elseif ($isAdmin) {
+        New-NetFirewallRule -DisplayName $FirewallName -Direction Inbound -Protocol TCP -LocalPort 1099,1100 -Action Allow | Out-Null
+        Write-Host "Firewall rule created (ports 1099, 1100)." -ForegroundColor Green
+    } else {
+        Write-Host "WARNING: no firewall rule and PowerShell is not Administrator." -ForegroundColor Red
+        Write-Host "The client may not be able to connect. Reopen PowerShell as Administrator and paste this script again." -ForegroundColor Red
+    }
+
+    # 4. Run the server (-ServerIP auto detects this computer's IP)
+    Set-Location $Dir
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue
+    & ".\server\scripts\run-server.ps1" -ServerIP auto
+}
+
+Start-RmiServerSetup
