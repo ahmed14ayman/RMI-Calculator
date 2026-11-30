@@ -1,168 +1,179 @@
 # RMI Calculator - Setup & Running Guide
 
-This document explains how to configure and run the RMI Calculator application on two different computers.
+This guide explains how to run the RMI Calculator on one computer or on two different computers. The server IP and ports are passed as script parameters, so you never need to edit Java files.
 
 ## 1. Prerequisites
 
-Both computers must have:
+Both computers need:
 
-- Java JDK 21 or later.
-- Network connectivity.
-- Access to the project source code.
+- Java JDK 21 or later (`javac -version` should work).
+- Windows PowerShell.
+- A network connection (both computers on the same network when using two machines).
+- A copy of the project source code.
 
 ## 2. Project Structure
 
 ```text
 RMI-Calculator/
-│
-├── common/
-│   └── src/
-│       └── CalculatorInterface.java
-│
-├── server/
-│   └── src/
-│       ├── CalculatorImplementation.java
-│       └── Server.java
-│
-├── client/
-│   └── src/
-│       └── Client.java
-│
-├── README.md
-├── SETUP.md
-└── .gitignore
+|-- common/
+|   `-- src/
+|       `-- CalculatorInterface.java
+|-- server/
+|   |-- scripts/
+|   |   |-- build-server.ps1
+|   |   `-- run-server.ps1
+|   `-- src/
+|       |-- CalculatorImplementation.java
+|       `-- Server.java
+|-- client/
+|   |-- scripts/
+|   |   |-- build-client.ps1
+|   |   `-- run-client.ps1
+|   `-- src/
+|       `-- Client.java
+|-- README.md
+|-- SETUP.md
+`-- .gitignore
 ```
 
-## 3. Network Configuration
+## 3. Configuration
 
-The application uses two TCP ports:
+| Setting | Parameter | Default | Used by |
+|---|---|---|---|
+| Server IP | `-ServerIP` | `localhost` | Server and Client |
+| Registry Port | `-RegistryPort` | `1099` | Server and Client |
+| Service Port | `-ServicePort` | `1100` | Server only |
 
-| Port | Purpose |
-|---|---|
-| 1099 | RMI Registry |
-| 1100 | Calculator Remote Object |
+- **Registry Port**: the port of the RMI Registry. The client connects to it first.
+- **Service Port**: the port of the Calculator remote object. The registry gives it to the client automatically, so the client does not need it.
+- **Server IP**: the address the server advertises to clients. It must be the server's real network IP when the client runs on another computer.
 
-Both computers must be able to communicate over the network.
+The scripts compile the code automatically before running, so there is no separate build step.
 
-### Find the Server IP Address
+## 4. Quick Start (Server and Client on the same computer)
 
-On the Server computer, open PowerShell and execute:
+Open two PowerShell windows in the project root.
+
+Window 1 (server):
 
 ```powershell
-ipconfig
+.\server\scripts\run-server.ps1
 ```
 
-Find the IPv4 Address of the active network adapter.
-
-Use this IP address in both `Server.java` and `Client.java`.
-
-## 4. Server Setup
-
-Perform these steps on Computer A.
-
-### Step 1: Configure Server IP
-
-In `Server.java`, configure:
-
-```java
-System.setProperty(
-    "java.rmi.server.hostname",
-    "SERVER_IP_ADDRESS"
-);
-```
-
-Replace `SERVER_IP_ADDRESS` with the actual server IPv4 address.
-
-### Step 2: Configure Firewall
-
-Allow inbound TCP connections on ports 1099 and 1100.
-
-### Step 3: Compile Server
-
-From the project root directory, execute:
+Window 2 (client):
 
 ```powershell
-javac -d server/out common/src/CalculatorInterface.java server/src/*.java
+.\client\scripts\run-client.ps1
 ```
 
-### Step 4: Start Server
+Both use `localhost`, port `1099` and port `1100`.
+
+## 5. Running on Two Computers
+
+### Computer A - Server
+
+**Step 1: Open the firewall (once).** Open PowerShell as Administrator and run:
 
 ```powershell
-java -cp server/out Server
+New-NetFirewallRule -DisplayName "RMI Calculator" -Direction Inbound -Protocol TCP -LocalPort 1099,1100 -Action Allow
+```
+
+If you use custom ports, replace `1099,1100` with your ports. The rule is saved permanently, so you only need to do this once per port set.
+
+**Step 2: Start the server.** From the project root:
+
+```powershell
+.\server\scripts\run-server.ps1 -ServerIP auto
+```
+
+`-ServerIP auto` detects the IP of the active network adapter. The script prints a line like:
+
+```text
+Clients should connect to: 192.168.1.10 (Registry Port: 1099)
+```
+
+Use that IP on the client.
+
+To find the IP manually, run `ipconfig` and look for the `IPv4 Address` of your active adapter (Wi-Fi or Ethernet). Then run:
+
+```powershell
+.\server\scripts\run-server.ps1 -ServerIP 192.168.1.10
 ```
 
 Keep the server running while clients are connected.
 
-## 5. Client Setup
+### Computer B - Client
 
-Perform these steps on Computer B.
-
-### Step 1: Configure Server IP
-
-In `Client.java`, configure the registry connection:
-
-```java
-LocateRegistry.getRegistry("SERVER_IP_ADDRESS", 1099);
-```
-
-Replace `SERVER_IP_ADDRESS` with Computer A's IPv4 address.
-
-### Step 2: Compile Client
-
-From the project root directory, execute:
+**Step 1: Test that the ports are reachable** (replace the IP with the server's IP):
 
 ```powershell
-javac -d client/out common/src/CalculatorInterface.java client/src/*.java
+Test-NetConnection 192.168.1.10 -Port 1099
+Test-NetConnection 192.168.1.10 -Port 1100
 ```
 
-### Step 3: Start Client
+Both must show `TcpTestSucceeded : True`.
+
+**Step 2: Start the client:**
 
 ```powershell
-java -cp client/out Client
+.\client\scripts\run-client.ps1 -ServerIP 192.168.1.10
 ```
 
-## 6. Testing the Connection
+## 6. Using Custom Ports
 
-Before starting the client, verify that both ports are reachable.
-
-On Computer B, execute:
+Server:
 
 ```powershell
-Test-NetConnection SERVER_IP_ADDRESS -Port 1099
+.\server\scripts\run-server.ps1 -ServerIP auto -RegistryPort 2000 -ServicePort 2001
 ```
+
+Client (only the Registry Port is needed):
 
 ```powershell
-Test-NetConnection SERVER_IP_ADDRESS -Port 1100
+.\client\scripts\run-client.ps1 -ServerIP 192.168.1.10 -RegistryPort 2000
 ```
 
-Both tests should return:
-
-```text
-TcpTestSucceeded : True
-```
+Remember to allow the new ports in the server's firewall.
 
 ## 7. Troubleshooting
 
-### Connection Refused
+### Connection refused / timed out
 
-- Make sure the server is running.
-- Verify that the IP address is correct.
-- Check Windows Firewall rules.
-- Verify that the required ports are open.
+- Make sure the server is running and was started before the client.
+- Check that the IP is correct (the server prints it at startup).
+- Make sure the firewall rule exists on the server (Section 5, Step 1).
+- Run the `Test-NetConnection` checks from the client computer.
+- Make sure both computers are on the same network.
 
-### Class Not Found
+### Client connects to the registry but the call fails
 
-- Make sure the Java files were compiled successfully.
-- Verify the output directory and classpath.
+The server was probably started with `localhost` (or a wrong IP), so it advertised the wrong address to the client. Restart it with the real IP (`-ServerIP auto`).
 
-### Server Unavailable
+### Wrong IP detected by `-ServerIP auto`
 
-- Make sure both computers are connected to the network.
-- Verify that the server computer is reachable.
+This can happen when VPN or virtual adapters (VirtualBox, VMware, Hyper-V) are active. Run `ipconfig`, pick the correct IPv4 address and pass it manually.
+
+### Scripts cannot be run ("running scripts is disabled")
+
+Allow scripts for the current PowerShell window only:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+### Port already in use
+
+Another server instance is still running, or another program uses the port. Close it, or start the server with different ports (Section 6).
+
+### Build failed
+
+- Check that the JDK is installed and `javac` is in `PATH`.
+- Read the compiler error printed by the build script.
 
 ## 8. Important Notes
 
-- The Server must be started before the Client.
-- The Server and Client must use the same Remote Interface definition.
-- Recompile the affected module after modifying Java source files.
-- The Server computer must remain running while the Client is using the application.
+- Start the Server before the Client.
+- Server and Client must use the same `CalculatorInterface`.
+- The Server computer must stay on while clients are using it.
+- On the same computer, no firewall rule is needed.
+- Compiled output (`out/` folders and `.class` files) is ignored by Git and is rebuilt by the run scripts.
