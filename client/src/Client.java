@@ -1,14 +1,20 @@
+package client.src;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.Scanner;
+
+import common.src.CalculatorInterface;
 
 public class Client {
 
     public static void main(String[] args) {
 
         try {
+            String serverIP = args.length > 0 ? args[0] : "localhost";
+            int registryPort = args.length > 1 ? Integer.parseInt(args[1]) : 1099;
+
             Registry registry =
-                    LocateRegistry.getRegistry("localhost", 1099);
+            LocateRegistry.getRegistry(serverIP, registryPort);
 
             CalculatorInterface calculator =
                     (CalculatorInterface) registry.lookup("CalculatorService");
