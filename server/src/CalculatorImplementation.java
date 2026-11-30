@@ -1,12 +1,15 @@
+package server.src;
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
+
+import common.src.CalculatorInterface;
 
 public class CalculatorImplementation
         extends UnicastRemoteObject
         implements CalculatorInterface {
 
     public CalculatorImplementation() throws RemoteException {
-        super();
+        super(1100);
     }
 
     @Override

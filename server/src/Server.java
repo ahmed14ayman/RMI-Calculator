@@ -1,3 +1,4 @@
+package server.src;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 
@@ -6,6 +7,12 @@ public class Server {
     public static void main(String[] args) {
 
         try {
+
+            System.setProperty(
+                "java.rmi.server.hostname",
+                 "localhost"
+                );
+
             CalculatorImplementation calculator =
                     new CalculatorImplementation();
 

@@ -1,6 +1,9 @@
+package client.src;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.Scanner;
+
+import common.src.CalculatorInterface;
 
 public class Client {
 
