@@ -1,0 +1,5 @@
+// javac *.java // first one -> to compile java files and create a classes
+
+// java Server -> to open server 
+
+// java Client -> open client server
